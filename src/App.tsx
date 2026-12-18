@@ -12,7 +12,6 @@ import { PrintReportView } from './components/PrintReportView';
 import { SettingsModal } from './components/SettingsModal';
 import { WeeklyDutiesDashboard } from './components/WeeklyDutiesDashboard';
 import { LoginScreen } from './components/LoginScreen';
-import { MasterLogin } from './components/MasterLogin';
 
 import {
   Transaction,
@@ -68,11 +67,9 @@ import {
 } from './services/kasService';
 
 export default function App() {
-  // Auth State (ID & Password only, in-memory session)
+  // Simple ID & Password Session State (in-memory)
   const [currentUser, setCurrentUser] = useState<AppSessionUser | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
-  const [rememberedLoginId, setRememberedLoginId] = useState<string>('');
-  const [rememberLoginPref, setRememberLoginPref] = useState<boolean>(true);
 
   // Config State
   const [config, setConfig] = useState<PengajianConfig>(DEFAULT_CONFIG);
@@ -92,7 +89,7 @@ export default function App() {
   // Hafalan Records State
   const [hafalanRecords, setHafalanRecords] = useState<HafalanRecord[]>([]);
 
-  // Master Logins State
+  // Master Logins State (managed inside Pengaturan dashboard)
   const [masterLogins, setMasterLogins] = useState<MasterLoginRecord[]>([]);
   const [masterLoginsLoaded, setMasterLoginsLoaded] = useState<boolean>(false);
 
@@ -105,7 +102,7 @@ export default function App() {
   const [editingTrx, setEditingTrx] = useState<Transaction | null>(null);
   const [dashboardDeleteTrx, setDashboardDeleteTrx] = useState<Transaction | null>(null);
 
-  // Subscribe to Realtime Firestore Synchronization when authenticated
+  // Subscribe to Realtime Firestore Synchronization when signed in
   useEffect(() => {
     if (!currentUser) {
       setTransactions([]);
@@ -142,36 +139,28 @@ export default function App() {
     };
   }, [currentUser?.id]);
 
-  // Enforce active Master Login status & sync profile updates in real-time
+  // Keep active user synced and enforce deactivation/deletion in real time
   useEffect(() => {
     if (!currentUser || !masterLoginsLoaded) return;
 
     const matched = masterLogins.find((l) => l.id === currentUser.id);
     if (!matched) {
-      setAuthNotice('Akun Anda telah dihapus dari Master Login oleh Admin.');
+      setAuthNotice('Akun Anda telah dihapus oleh Admin.');
       setCurrentUser(null);
       return;
     }
-
     if (matched.statusAktif === 'nonaktif') {
-      setAuthNotice(
-        'Akun Anda berstatus Non-Aktif pada Master Login. Silakan hubungi Admin Majelis.'
-      );
+      setAuthNotice('Akun Anda sedang dinonaktifkan oleh Admin.');
       setCurrentUser(null);
       return;
     }
-
     if (
       matched.namaLengkap !== currentUser.namaLengkap ||
       matched.peran !== currentUser.peran
     ) {
       setCurrentUser((prev) =>
         prev
-          ? {
-              ...prev,
-              namaLengkap: matched.namaLengkap,
-              peran: matched.peran,
-            }
+          ? { ...prev, namaLengkap: matched.namaLengkap, peran: matched.peran }
           : null
       );
     }
@@ -297,7 +286,7 @@ export default function App() {
     await deleteHafalanRecord(id);
   };
 
-  // Master Login Handlers
+  // Account & Password Handlers (inside Pengaturan)
   const handleSaveMasterLogin = async (record: MasterLoginRecord, newPassword?: string) => {
     await saveMasterLogin(record, newPassword);
   };
@@ -308,9 +297,6 @@ export default function App() {
 
   const handleSignOut = () => {
     setAuthNotice(null);
-    if (!rememberLoginPref) {
-      setRememberedLoginId('');
-    }
     setCurrentUser(null);
     setActiveTab('dashboard');
   };
@@ -354,12 +340,8 @@ export default function App() {
     return (
       <LoginScreen
         authNotice={authNotice}
-        initialLoginId={rememberedLoginId}
-        initialRememberMe={rememberLoginPref}
-        onLoginSuccess={(user, rememberId) => {
+        onLoginSuccess={(user) => {
           setAuthNotice(null);
-          setRememberLoginPref(rememberId);
-          setRememberedLoginId(rememberId ? user.loginId : '');
           setCurrentUser(user);
         }}
       />
@@ -528,10 +510,10 @@ export default function App() {
                   </button>
 
                   <button
-                    onClick={() => setActiveTab('master-login')}
+                    onClick={() => setActiveTab('settings')}
                     className="w-full text-left p-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50 text-slate-800 hover:text-emerald-900 font-medium transition-colors flex items-center justify-between cursor-pointer"
                   >
-                    <span>Kelola Master Data Login</span>
+                    <span>Pengaturan Akun &amp; Password</span>
                     <ArrowRight className="w-4 h-4 text-slate-400" />
                   </button>
                 </div>
@@ -688,21 +670,15 @@ export default function App() {
           />
         )}
 
-        {/* Master Login Tab */}
-        {activeTab === 'master-login' && (
-          <MasterLogin
-            logins={masterLogins}
-            currentUser={currentUser}
-            onSaveLogin={handleSaveMasterLogin}
-            onDeleteLogin={handleDeleteMasterLogin}
-          />
-        )}
-
         {/* Settings Tab */}
         {activeTab === 'settings' && (
           <SettingsModal
             config={config}
+            logins={masterLogins}
+            currentUser={currentUser}
             onSaveConfig={handleSaveConfig}
+            onSaveLogin={handleSaveMasterLogin}
+            onDeleteLogin={handleDeleteMasterLogin}
             onExportAll={handleExportAll}
             onImportAll={handleImportAll}
             onResetData={handleResetData}

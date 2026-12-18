@@ -13,7 +13,6 @@ import {
   BookMarked,
   UserCheck,
   LogOut,
-  KeyRound,
 } from 'lucide-react';
 import { AppSessionUser, PengajianConfig } from '../types';
 
@@ -45,10 +44,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'hafalan', label: 'Hafalan', icon: BookMarked },
     { id: 'analytics', label: 'Analisis', icon: BarChart3 },
     { id: 'report', label: 'Laporan & Cetak', icon: Printer },
-    { id: 'master-login', label: 'Master Login', icon: KeyRound },
   ];
-
-  const userInitial = (user.namaLengkap || user.loginId || 'P').charAt(0).toUpperCase();
 
   return (
     <header className="print:hidden bg-emerald-900 text-white shadow-lg sticky top-0 z-30 border-b border-emerald-800">
@@ -95,7 +91,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={() => setActiveTab('settings')}
-              title="Pengaturan Kas"
+              title="Pengaturan & Akun"
               className={`p-2 rounded-lg text-emerald-200 hover:text-white hover:bg-emerald-800 transition-colors cursor-pointer shrink-0 ${
                 activeTab === 'settings' ? 'bg-emerald-800 text-amber-300' : ''
               }`}
@@ -103,27 +99,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               <Settings className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2 pl-2 ml-1 border-l border-emerald-800">
-              <div className="w-8 h-8 rounded-full bg-emerald-800 border border-emerald-700 flex items-center justify-center text-xs font-bold text-amber-200 shrink-0">
-                {userInitial}
-              </div>
-              <div className="hidden xl:block text-left max-w-[150px]">
-                <p className="text-xs font-semibold text-white truncate">
-                  {user.namaLengkap}
-                </p>
-                <p className="text-[10px] text-emerald-200/80 truncate font-mono">
-                  ID: {user.loginId} · {user.peran}
-                </p>
-              </div>
-              <button
-                onClick={onSignOut}
-                title="Keluar dari akun"
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-800/80 hover:bg-emerald-700 text-emerald-100 hover:text-white text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 border border-emerald-700"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Keluar</span>
-              </button>
-            </div>
+            <button
+              onClick={onSignOut}
+              title={`Keluar (${user.loginId} · ${user.peran})`}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-800/80 hover:bg-emerald-700 text-emerald-100 hover:text-white text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 border border-emerald-700"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Keluar</span>
+            </button>
           </div>
         </div>
 

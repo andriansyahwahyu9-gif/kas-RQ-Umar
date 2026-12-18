@@ -1,45 +1,31 @@
 import React, { useEffect, useState } from 'react';
-import {
-  AlertCircle,
-  Check,
-  Eye,
-  EyeOff,
-  HelpCircle,
-  Lock,
-  User,
-  UserCheck,
-} from 'lucide-react';
+import { AlertCircle, BookOpen, Eye, EyeOff, Lock, User } from 'lucide-react';
 import { AppSessionUser } from '../types';
 import {
   authenticateWithIdPassword,
   checkHasPasswordAccount,
   createFirstAdminAccount,
   normalizeLoginId,
+  registerNewAccount,
 } from '../services/kasService';
 
 interface LoginScreenProps {
   authNotice?: string | null;
-  initialLoginId?: string;
-  initialRememberMe?: boolean;
-  onLoginSuccess: (user: AppSessionUser, rememberId: boolean) => void;
+  onLoginSuccess: (user: AppSessionUser) => void;
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   authNotice,
-  initialLoginId = '',
-  initialRememberMe = true,
   onLoginSuccess,
 }) => {
   const [checkingSetup, setCheckingSetup] = useState(true);
   const [needsInitialAdmin, setNeedsInitialAdmin] = useState(false);
+  const [mode, setMode] = useState<'login' | 'register'>('login');
 
-  const [loginId, setLoginId] = useState(initialLoginId);
+  const [loginId, setLoginId] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(initialRememberMe);
-  const [showForgotHelp, setShowForgotHelp] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -51,6 +37,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         const hasAccount = await checkHasPasswordAccount();
         if (active) {
           setNeedsInitialAdmin(!hasAccount);
+          if (!hasAccount) {
+            setMode('register');
+          }
         }
       } catch {
         if (active) {
@@ -68,53 +57,54 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     };
   }, []);
 
+  const isRegisterMode = needsInitialAdmin || mode === 'register';
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
     if (loginId.includes('@')) {
-      setErrorMsg('Login hanya menggunakan ID Login dari Admin, tidak menggunakan email.');
+      setErrorMsg('Gunakan ID Login (tanpa email).');
       return;
     }
 
     const normalized = normalizeLoginId(loginId);
     if (!normalized) {
-      setErrorMsg(
-        'ID Login tidak valid. Gunakan 2–50 karakter huruf, angka, titik (.), garis bawah (_), atau tanda hubung (-) tanpa spasi.'
-      );
+      setErrorMsg('ID Login minimal 2 karakter (huruf, angka, titik, _ atau -).');
       return;
     }
 
     if (password.length < 6) {
-      setErrorMsg('Password harus terdiri dari minimal 6 karakter.');
+      setErrorMsg('Password minimal 6 karakter.');
       return;
     }
 
     setIsLoading(true);
     try {
-      if (needsInitialAdmin) {
+      if (isRegisterMode) {
         if (!fullName.trim()) {
-          setErrorMsg('Nama lengkap Admin wajib diisi.');
+          setErrorMsg('Nama lengkap wajib diisi.');
           setIsLoading(false);
           return;
         }
-        if (password !== confirmPassword) {
-          setErrorMsg('Konfirmasi password tidak cocok.');
-          setIsLoading(false);
-          return;
-        }
-        const adminUser = await createFirstAdminAccount({
-          loginId: loginId.trim(),
-          namaLengkap: fullName.trim(),
-          password,
-        });
-        onLoginSuccess(adminUser, rememberMe);
+        const user = needsInitialAdmin
+          ? await createFirstAdminAccount({
+              loginId: loginId.trim(),
+              namaLengkap: fullName.trim(),
+              password,
+            })
+          : await registerNewAccount({
+              loginId: loginId.trim(),
+              namaLengkap: fullName.trim(),
+              password,
+            });
+        onLoginSuccess(user);
       } else {
         const sessionUser = await authenticateWithIdPassword(loginId, password);
-        onLoginSuccess(sessionUser, rememberMe);
+        onLoginSuccess(sessionUser);
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Gagal masuk. Periksa kembali ID Login dan Password Anda.');
+      setErrorMsg(err?.message || 'ID Login atau password salah.');
     } finally {
       setIsLoading(false);
     }
@@ -123,170 +113,132 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const displayedError = errorMsg || authNotice || null;
 
   return (
-    <div className="min-h-screen bg-[#DFECFA] flex items-center justify-center px-4 py-8">
-      <div className="w-full max-w-[340px]">
+    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+      <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200/80 shadow-sm p-7">
         {checkingSetup ? (
-          <div className="py-12 text-center space-y-3">
-            <div className="w-10 h-10 rounded-full border-[3px] border-[#136EC2] border-t-transparent animate-spin mx-auto" />
-            <p className="text-xs font-semibold text-[#0F5DA8]">Memuat halaman login...</p>
+          <div className="py-10 text-center space-y-3">
+            <div className="w-8 h-8 rounded-full border-2 border-emerald-700 border-t-transparent animate-spin mx-auto" />
+            <p className="text-xs text-slate-500">Memuat...</p>
           </div>
         ) : (
-          <div className="flex flex-col items-center">
-            {/* Circular Blue User Avatar Emblem matching reference */}
-            <div className="w-24 h-24 rounded-full border-[2.5px] border-[#136EC2] flex items-center justify-center mb-4 bg-[#DFECFA]">
-              <svg
-                viewBox="0 0 64 64"
-                className="w-16 h-16 text-[#136EC2]"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <circle cx="32" cy="21" r="10.5" />
-                <path d="M13 50.5c0-9.6 8.5-16.5 19-16.5s19 6.9 19 16.5c0 1.4-1.1 2.5-2.5 2.5h-33c-1.4 0-2.5-1.1-2.5-2.5z" />
-              </svg>
+          <div className="space-y-5">
+            <div className="text-center space-y-2">
+              <div className="w-12 h-12 rounded-xl bg-emerald-900 text-amber-300 flex items-center justify-center mx-auto">
+                <BookOpen className="w-6 h-6" />
+              </div>
+              <h1 className="text-lg font-bold text-slate-900 font-serif">
+                {needsInitialAdmin
+                  ? 'Buat Akun Admin'
+                  : mode === 'register'
+                  ? 'Buat Akun Baru'
+                  : 'Buku Kas Pengajian'}
+              </h1>
+              <p className="text-xs text-slate-500">
+                {needsInitialAdmin
+                  ? 'Atur ID dan password Admin untuk pertama kali.'
+                  : mode === 'register'
+                  ? 'Buat ID Login dan password baru (tanpa email).'
+                  : 'Masukkan ID dan password untuk melanjutkan.'}
+              </p>
             </div>
 
-            {needsInitialAdmin && (
-              <div className="text-center mb-4">
-                <h1 className="text-base font-bold text-[#0E4D8A]">Buat Akun Admin Pertama</h1>
-                <p className="text-xs text-[#136EC2] mt-0.5">
-                  Atur ID Login dan Password Admin utama majelis
-                </p>
-              </div>
-            )}
-
             {displayedError && (
-              <div className="w-full mb-4 p-3 rounded-lg bg-rose-50 border border-rose-300 text-rose-800 text-xs flex items-start gap-2 leading-relaxed">
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                 <span>{displayedError}</span>
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="w-full space-y-3.5">
-              {/* ID Login Input */}
-              <div className="relative flex items-center">
-                <User className="w-5 h-5 text-[#136EC2] fill-[#136EC2] absolute left-3.5 pointer-events-none" />
-                <input
-                  type="text"
-                  required
-                  autoComplete={rememberMe ? 'username' : 'off'}
-                  aria-label="ID Login"
-                  placeholder={needsInitialAdmin ? 'ID Login Admin' : 'ID Login'}
-                  value={loginId}
-                  onChange={(e) => setLoginId(e.target.value)}
-                  className="w-full pl-11 pr-3.5 py-2.5 rounded-lg border-[1.5px] border-[#136EC2] bg-[#E8F2FC]/85 text-[#0E4D8A] placeholder:text-[#1D74C5] text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#136EC2]/40 transition-colors"
-                />
-              </div>
-
-              {/* Full Name (only on first-run Admin setup) */}
-              {needsInitialAdmin && (
+            <form onSubmit={handleSubmit} className="space-y-3.5 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  ID Login
+                </label>
                 <div className="relative flex items-center">
-                  <UserCheck className="w-5 h-5 text-[#136EC2] absolute left-3.5 pointer-events-none" />
+                  <User className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
                   <input
                     type="text"
                     required
-                    aria-label="Nama Lengkap Admin"
-                    placeholder="Nama Lengkap Admin"
+                    autoFocus
+                    autoComplete="username"
+                    placeholder={isRegisterMode ? 'Contoh: bendahara' : 'Masukkan ID'}
+                    value={loginId}
+                    onChange={(e) => setLoginId(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white transition-colors"
+                  />
+                </div>
+              </div>
+
+              {isRegisterMode && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Nama Lengkap
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder={needsInitialAdmin ? 'Nama Admin' : 'Nama Lengkap'}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full pl-11 pr-3.5 py-2.5 rounded-lg border-[1.5px] border-[#136EC2] bg-[#E8F2FC]/85 text-[#0E4D8A] placeholder:text-[#1D74C5] text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#136EC2]/40 transition-colors"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white transition-colors"
                   />
                 </div>
               )}
 
-              {/* Password Input */}
-              <div className="relative flex items-center">
-                <Lock className="w-5 h-5 text-[#136EC2] absolute left-3.5 pointer-events-none" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  minLength={6}
-                  autoComplete={needsInitialAdmin ? 'new-password' : 'current-password'}
-                  aria-label="Password"
-                  placeholder="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-11 pr-11 py-2.5 rounded-lg border-[1.5px] border-[#136EC2] bg-[#E8F2FC]/85 text-[#0E4D8A] placeholder:text-[#1D74C5] text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#136EC2]/40 transition-colors"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 text-[#136EC2] hover:text-[#0E4D8A] p-1 cursor-pointer"
-                  aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
-                >
-                  {showPassword ? <Eye className="w-5 h-5" /> : <EyeOff className="w-5 h-5" />}
-                </button>
-              </div>
-
-              {/* Confirm Password (only on first-run Admin setup) */}
-              {needsInitialAdmin && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Password
+                </label>
                 <div className="relative flex items-center">
-                  <Lock className="w-5 h-5 text-[#136EC2] absolute left-3.5 pointer-events-none" />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
                     minLength={6}
-                    autoComplete="new-password"
-                    aria-label="Konfirmasi Password"
-                    placeholder="Konfirmasi Password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full pl-11 pr-3.5 py-2.5 rounded-lg border-[1.5px] border-[#136EC2] bg-[#E8F2FC]/85 text-[#0E4D8A] placeholder:text-[#1D74C5] text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#136EC2]/40 transition-colors"
+                    autoComplete={isRegisterMode ? 'new-password' : 'current-password'}
+                    placeholder="Minimal 6 karakter"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white transition-colors"
                   />
-                </div>
-              )}
-
-              {/* Remember me & Lupa password row */}
-              {!needsInitialAdmin && (
-                <div className="flex items-center justify-between pt-0.5 text-xs">
                   <button
                     type="button"
-                    onClick={() => setRememberMe(!rememberMe)}
-                    className="inline-flex items-center gap-2 text-[#0F5DA8] hover:text-[#0B4680] font-medium cursor-pointer select-none whitespace-nowrap"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-2.5 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                    aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
                   >
-                    <span
-                      className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition-colors ${
-                        rememberMe
-                          ? 'bg-[#136EC2] border-[#136EC2] text-white'
-                          : 'bg-white/70 border-[#136EC2] text-transparent'
-                      }`}
-                    >
-                      <Check className="w-3 h-3 stroke-[3]" />
-                    </span>
-                    <span>Remember me</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowForgotHelp(!showForgotHelp)}
-                    className="text-[#0F5DA8] hover:text-[#0B4680] hover:underline font-medium cursor-pointer whitespace-nowrap"
-                  >
-                    Forgot password?
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-              )}
+              </div>
 
-              {showForgotHelp && !needsInitialAdmin && (
-                <div className="p-2.5 rounded-lg bg-white/70 border border-[#136EC2]/30 text-[#0E4D8A] text-[11px] flex items-start gap-2 leading-relaxed">
-                  <HelpCircle className="w-3.5 h-3.5 text-[#136EC2] shrink-0 mt-0.5" />
-                  <span>
-                    Silakan hubungi <strong>Admin Majelis</strong> untuk mengatur ulang password akun Anda melalui menu <strong>Master Login</strong>.
-                  </span>
-                </div>
-              )}
-
-              {/* Primary LOGIN Button */}
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3 px-4 rounded-lg bg-[#136EC2] hover:bg-[#0F5DA8] active:scale-[0.99] text-white font-semibold tracking-wider text-base shadow-sm transition-all cursor-pointer disabled:opacity-60 mt-1"
+                className="w-full py-2.5 px-4 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-sm transition-colors cursor-pointer disabled:opacity-60 mt-1"
               >
                 {isLoading
-                  ? 'MEMPROSES...'
-                  : needsInitialAdmin
-                  ? 'SIMPAN ADMIN & LOGIN'
-                  : 'LOGIN'}
+                  ? 'Memproses...'
+                  : isRegisterMode
+                  ? 'Buat Akun & Masuk'
+                  : 'Masuk'}
               </button>
             </form>
+
+            {!needsInitialAdmin && (
+              <div className="text-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode(mode === 'login' ? 'register' : 'login');
+                    setErrorMsg(null);
+                  }}
+                  className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer"
+                >
+                  {mode === 'login' ? 'Belum punya akun? Buat Akun' : 'Sudah punya akun? Masuk'}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

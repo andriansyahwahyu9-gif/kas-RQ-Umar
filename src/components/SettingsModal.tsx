@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
-import { Settings, Save, RefreshCw, Download, Upload, ShieldAlert, Check, X } from 'lucide-react';
-import { PengajianConfig } from '../types';
-import { exportDataToJSON } from '../utils/formatters';
+import { Settings, Save, RefreshCw, Download, Upload, ShieldAlert, Check } from 'lucide-react';
+import { AppSessionUser, MasterLoginRecord, PengajianConfig } from '../types';
+import { AccountSettingsSection } from './AccountSettingsSection';
 
 interface SettingsModalProps {
   config: PengajianConfig;
+  logins: MasterLoginRecord[];
+  currentUser: AppSessionUser;
   onSaveConfig: (newConfig: PengajianConfig) => void;
+  onSaveLogin: (record: MasterLoginRecord, newPassword?: string) => Promise<void>;
+  onDeleteLogin: (record: MasterLoginRecord) => Promise<void>;
   onExportAll: () => void;
   onImportAll: (data: any) => void;
   onResetData: () => void;
@@ -13,7 +17,11 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   config,
+  logins,
+  currentUser,
   onSaveConfig,
+  onSaveLogin,
+  onDeleteLogin,
   onExportAll,
   onImportAll,
   onResetData,
@@ -55,12 +63,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
         <h2 className="text-lg font-bold text-slate-900 font-serif flex items-center gap-2">
           <Settings className="w-5 h-5 text-emerald-800" />
-          Pengaturan Aplikasi & Informasi Majelis
+          Pengaturan Aplikasi, Akun &amp; Informasi Majelis
         </h2>
         <p className="text-xs text-slate-500">
-          Ubah nama majelis, saldo awal kas, pengurus, serta kelola cadangan data (backup/restore)
+          Kelola akun &amp; password login, profil majelis, saldo awal kas, serta cadangan data (backup/restore)
         </p>
       </div>
+
+      {/* Account & Password Settings */}
+      <AccountSettingsSection
+        logins={logins}
+        currentUser={currentUser}
+        onSaveLogin={onSaveLogin}
+        onDeleteLogin={onDeleteLogin}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         

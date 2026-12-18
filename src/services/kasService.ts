@@ -562,6 +562,76 @@ export async function createFirstAdminAccount(params: {
   }
 }
 
+export async function registerNewAccount(params: {
+  loginId: string;
+  namaLengkap: string;
+  password: string;
+}): Promise<AppSessionUser> {
+  if (params.loginId.includes('@')) {
+    throw new Error('Gunakan ID Login singkat tanpa email.');
+  }
+
+  const loginIdKey = normalizeLoginId(params.loginId);
+  if (!loginIdKey) {
+    throw new Error('ID Login minimal 2 karakter (huruf, angka, titik, _ atau -).');
+  }
+  if (!params.namaLengkap.trim()) {
+    throw new Error('Nama lengkap wajib diisi.');
+  }
+  if (params.password.length < 6) {
+    throw new Error('Password minimal 6 karakter.');
+  }
+
+  const existingCred = await getDoc(doc(db, 'loginCredentials', loginIdKey));
+  if (existingCred.exists()) {
+    throw new Error('ID Login tersebut sudah terdaftar. Silakan gunakan ID lain atau masuk.');
+  }
+
+  const hasExisting = await checkHasPasswordAccount();
+  if (!hasExisting) {
+    return createFirstAdminAccount(params);
+  }
+
+  const now = Date.now();
+  const loginDocId = `login-${now}`;
+  const salt = generateSaltHex();
+  const hash = await hashPasswordPBKDF2(params.password, salt);
+
+  const profile: MasterLoginRecord = {
+    id: loginDocId,
+    loginId: params.loginId.trim(),
+    namaLengkap: params.namaLengkap.trim(),
+    peran: 'Pengurus',
+    statusAktif: 'aktif',
+    hasPassword: true,
+    createdAt: now,
+  };
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'masterLogins', loginDocId), stripUndefined(profile));
+    batch.set(doc(db, 'loginCredentials', loginIdKey), {
+      id: loginIdKey,
+      loginDocId,
+      loginId: params.loginId.trim(),
+      passwordHash: hash,
+      passwordSalt: salt,
+      updatedAt: now,
+    });
+    await batch.commit();
+
+    return {
+      id: profile.id,
+      loginId: profile.loginId,
+      namaLengkap: profile.namaLengkap,
+      peran: profile.peran,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `masterLogins/${loginDocId}`);
+    throw error;
+  }
+}
+
 export async function authenticateWithIdPassword(
   rawLoginId: string,
   password: string
